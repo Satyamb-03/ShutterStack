@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <rect width="192" height="192" rx="36" fill="#1F4E78"/>
+  <rect x="66" y="42" width="60" height="18" rx="6" fill="#fff"/>
+  <circle cx="96" cy="106" r="42" fill="none" stroke="#fff" stroke-width="8"/>
+  <circle cx="96" cy="106" r="18" fill="#4472C4"/>
+  <text x="96" y="178" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="18" fill="#fff">ShutterStack</text>
+</svg>

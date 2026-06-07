@@ -1,0 +1,385 @@
+{
+  "info": {
+    "name": "ShutterStack API — Showcase",
+    "_postman_id": "shutterstack-showcase-001",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Demo flow for ShutterStack — run the requests in the **Showcase Flow** folder top-to-bottom. Each request auto-saves the token / id it needs into collection variables, so you can show the full client + photographer journey without copying anything by hand. The two **Security Demo** requests prove role-based access control and NoSQL injection protection."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "photographerToken", "value": "" },
+    { "key": "clientToken", "value": "" },
+    { "key": "packageId", "value": "" },
+    { "key": "slotId", "value": "" },
+    { "key": "bookingId", "value": "" },
+    { "key": "photographerEmail", "value": "demo.photog@shutterstack.test" },
+    { "key": "clientEmail", "value": "demo.client@shutterstack.test" },
+    { "key": "demoPassword", "value": "Demo!Pass123" }
+  ],
+  "item": [
+    {
+      "name": "Showcase Flow",
+      "description": "Run these 10 requests in order. Each one auto-populates the variables the next one needs.",
+      "item": [
+        {
+          "name": "1. Register Photographer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{photographerEmail}}\",\n  \"password\": \"{{demoPassword}}\",\n  \"fullName\": \"Alex Carter\",\n  \"phone\": \"+61 400 111 222\",\n  \"role\": \"photographer\",\n  \"bio\": \"10 years of portrait and wedding photography across Melbourne and Sydney.\",\n  \"portfolioUrl\": \"https://alexcarter.photo\"\n}"
+            },
+            "description": "Creates a photographer account. The password is hashed with bcrypt before storage and a JWT is returned. Demonstrates: registration validation, role-based account creation, and the User model's pre-validate hashing hook."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const res = pm.response.json();",
+              "if (res.token) pm.collectionVariables.set('photographerToken', res.token);",
+              "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+              "pm.test('Returns a JWT', () => pm.expect(res.token).to.be.a('string'));",
+              "pm.test('Password hash is not leaked', () => pm.expect(res.user.passwordHash).to.be.undefined);"
+            ]}
+          }]
+        },
+        {
+          "name": "2. Register Client",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clientEmail}}\",\n  \"password\": \"{{demoPassword}}\",\n  \"fullName\": \"Jordan Lee\",\n  \"phone\": \"+61 400 333 444\",\n  \"role\": \"client\"\n}"
+            },
+            "description": "Creates a client account. Same endpoint as photographer registration — the only difference is the `role` field. Demonstrates that a single registration endpoint serves both user types and that the strong-password rule (≥8 chars, letter + digit + special) is enforced."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const res = pm.response.json();",
+              "if (res.token) pm.collectionVariables.set('clientToken', res.token);",
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Role is client', () => pm.expect(res.user.role).to.equal('client'));"
+            ]}
+          }]
+        },
+        {
+          "name": "3. Login as Photographer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{photographerEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}"
+            },
+            "description": "Logs the photographer back in. The controller does a constant-time bcrypt compare and returns a fresh JWT signed with HS256. Demonstrates JWT issuance and protection against timing-based password guessing."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const res = pm.response.json();",
+              "if (res.token) pm.collectionVariables.set('photographerToken', res.token);",
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns a JWT', () => pm.expect(res.token).to.be.a('string'));"
+            ]}
+          }]
+        },
+        {
+          "name": "4. Photographer Creates a Package",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{photographerToken}}" }
+            ],
+            "url": "{{baseUrl}}/packages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Studio Portrait Session\",\n  \"description\": \"60-minute studio shoot with professional lighting and 10 edited high-resolution photos.\",\n  \"price\": 220,\n  \"duration\": 60,\n  \"serviceType\": \"portrait\",\n  \"inclusions\": [\n    \"10 professionally edited photos\",\n    \"Online private gallery\",\n    \"Print release\"\n  ],\n  \"imageUrl\": \"https://images.unsplash.com/photo-1554080353-a576cf803bda\"\n}"
+            },
+            "description": "Creates a new bookable package. The `auth` + `requirePhotographer` middleware chain blocks any non-photographer token with a 403. The controller pins `photographerId` from the JWT (not the request body) so users cannot impersonate another photographer."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const res = pm.response.json();",
+              "if (res._id) pm.collectionVariables.set('packageId', res._id);",
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Package has an id', () => pm.expect(res._id).to.be.a('string'));"
+            ]}
+          }]
+        },
+        {
+          "name": "5. Photographer Adds an Available Time Slot",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{photographerToken}}" }
+            ],
+            "url": "{{baseUrl}}/availability",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"startTime\": \"2026-07-15T10:00:00.000Z\",\n  \"duration\": 60\n}"
+            },
+            "description": "Adds an open slot to the photographer's calendar. The endpoint accepts a start-time and duration; the backend derives the end-time (start + duration × 60_000 ms) so the photographer only has to type two values. The slot is created with `isAvailable: true` and is later flipped to `false` when a client books it."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const res = pm.response.json();",
+              "if (res._id) pm.collectionVariables.set('slotId', res._id);",
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Slot starts available', () => pm.expect(res.isAvailable).to.equal(true));"
+            ]}
+          }]
+        },
+        {
+          "name": "6. Login as Client",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clientEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}"
+            },
+            "description": "Switches the session to the client account. The clientToken is now stored separately from photographerToken, so subsequent client-side requests can reference the right one."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const res = pm.response.json();",
+              "if (res.token) pm.collectionVariables.set('clientToken', res.token);",
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "7. Browse All Packages (public, no auth)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/packages",
+            "description": "Public GET — unauthenticated users can browse the catalog. The controller `populate`s the photographer's fullName/bio/portfolioUrl so the client UI doesn't need a second round-trip."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const res = pm.response.json();",
+              "pm.test('Returns an array', () => pm.expect(res).to.be.an('array'));",
+              "pm.test('Has the package we just created', () => pm.expect(res.some(p => p._id === pm.collectionVariables.get('packageId'))).to.equal(true));"
+            ]}
+          }]
+        },
+        {
+          "name": "8. Client Books the Slot",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{clientToken}}" }
+            ],
+            "url": "{{baseUrl}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"packageId\": \"{{packageId}}\",\n  \"timeSlotId\": \"{{slotId}}\",\n  \"notes\": \"Looking forward to the session! Could you bring the white backdrop?\"\n}"
+            },
+            "description": "The core write of the system. The controller (a) validates that the slot belongs to the package's photographer, (b) snapshots the package price into `totalPrice` so later edits don't change what was agreed, (c) writes the Booking with status=pending, (d) flips the TimeSlot's `isAvailable` flag to false so no one else can book the same slot, and (e) writes a notification row for the photographer."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const res = pm.response.json();",
+              "if (res._id) pm.collectionVariables.set('bookingId', res._id);",
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Booking starts pending', () => pm.expect(res.status).to.equal('pending'));",
+              "pm.test('Total price snapshotted', () => pm.expect(res.totalPrice).to.equal(220));"
+            ]}
+          }]
+        },
+        {
+          "name": "9. Photographer Approves the Booking",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{photographerToken}}" }],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/approve",
+            "description": "Photographer-only state transition: pending → confirmed. The controller checks the photographer owns the booking, flips the status, then writes a notification row for the client. Try sending this with the clientToken instead to see the 403."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Booking is now confirmed', () => pm.expect(pm.response.json().status).to.equal('confirmed'));"
+            ]}
+          }]
+        },
+        {
+          "name": "10. Client Checks Their Notification Inbox",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{clientToken}}" }],
+            "url": "{{baseUrl}}/notifications",
+            "description": "Pulls the client's most recent 50 notifications (the same endpoint the in-app bell polls every 15s). Should include the `booking_approved` row written by the previous request. Demonstrates the full notification pipeline: controller event → notificationService → MongoDB → frontend bell."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const items = pm.response.json();",
+              "pm.test('Includes an approval notification', () => pm.expect(items.some(n => n.type === 'booking_approved')).to.equal(true));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Security Demos",
+      "description": "Two requests that prove specific security controls. Useful to show explicitly during marking.",
+      "item": [
+        {
+          "name": "Security 1 — Client cannot create a package (RBAC, expect 403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{clientToken}}" }
+            ],
+            "url": "{{baseUrl}}/packages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hacker's Package\",\n  \"price\": 1,\n  \"duration\": 60,\n  \"serviceType\": \"portrait\"\n}"
+            },
+            "description": "Proves the `requirePhotographer` middleware blocks role escalation. Even with a valid JWT, a client cannot create packages — the response is 403 Forbidden."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Status is 403 Forbidden', () => pm.response.to.have.status(403));",
+              "pm.test('No package was created', () => pm.expect(pm.response.json()._id).to.be.undefined);"
+            ]}
+          }]
+        },
+        {
+          "name": "Security 2 — NoSQL injection in login (expect 400, no token)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": { \"$gt\": \"\" },\n  \"password\": \"anything\"\n}"
+            },
+            "description": "Classic NoSQL operator-injection — a naive controller would interpret `{ $gt: '' }` as 'any email' and log in as the first user found. ShutterStack blocks this on two layers: (1) `express-mongo-sanitize` strips any key starting with `$`, leaving `email` as an empty object, and (2) the login controller's `typeof email !== 'string'` guard returns a clean 400. No 500, no token, no information leak."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Status is 400 or 401, never 200', () => pm.expect([400, 401]).to.include(pm.response.code));",
+              "pm.test('No token was issued', () => pm.expect(pm.response.json().token).to.be.undefined);"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Reference (other endpoints)",
+      "description": "Remaining CRUD operations not used in the demo flow. Same auth model.",
+      "item": [
+        {
+          "name": "GET /auth/me — current user",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{clientToken}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "PUT /packages/:id — update package",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{photographerToken}}" }
+            ],
+            "url": "{{baseUrl}}/packages/{{packageId}}",
+            "body": { "mode": "raw", "raw": "{ \"price\": 250 }" }
+          }
+        },
+        {
+          "name": "DELETE /packages/:id — delete package",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{photographerToken}}" }],
+            "url": "{{baseUrl}}/packages/{{packageId}}"
+          }
+        },
+        {
+          "name": "GET /availability — list slots (filterable)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/availability?availableOnly=true"
+          }
+        },
+        {
+          "name": "DELETE /availability/:id — delete slot",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{photographerToken}}" }],
+            "url": "{{baseUrl}}/availability/{{slotId}}"
+          }
+        },
+        {
+          "name": "GET /bookings — my bookings (role-aware)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{clientToken}}" }],
+            "url": "{{baseUrl}}/bookings"
+          }
+        },
+        {
+          "name": "PUT /bookings/:id — reschedule (client)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{clientToken}}" }
+            ],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}",
+            "body": { "mode": "raw", "raw": "{ \"timeSlotId\": \"{{slotId}}\" }" }
+          }
+        },
+        {
+          "name": "DELETE /bookings/:id — cancel",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{clientToken}}" }],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}"
+          }
+        },
+        {
+          "name": "GET /bookings/photographer/pending — inbox",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{photographerToken}}" }],
+            "url": "{{baseUrl}}/bookings/photographer/pending"
+          }
+        },
+        {
+          "name": "POST /bookings/:id/reject — photographer rejects",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{photographerToken}}" }],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/reject"
+          }
+        }
+      ]
+    }
+  ]
+}

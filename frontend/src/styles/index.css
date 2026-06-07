@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply font-body text-gray-800; }
+  h1, h2, h3, h4 { @apply font-heading text-primary-700; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center px-4 py-2 rounded-md font-medium transition focus:outline-none focus:ring-2 focus:ring-offset-1; }
+  .btn-primary { @apply btn bg-primary-500 text-white hover:bg-primary-700 focus:ring-primary-500 disabled:opacity-50; }
+  .btn-success { @apply btn bg-success-500 text-white hover:bg-success-600 focus:ring-success-500 disabled:opacity-50; }
+  .btn-danger  { @apply btn bg-error-500 text-white hover:bg-error-600 focus:ring-error-500 disabled:opacity-50; }
+  .btn-ghost   { @apply btn bg-transparent text-primary-700 hover:bg-primary-50; }
+  .input { @apply w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500; }
+  .card  { @apply bg-white rounded-lg shadow-md p-6; }
+  .badge { @apply inline-block px-2 py-0.5 text-xs font-medium rounded-full; }
+  .badge-pending  { @apply badge bg-warning-500/20 text-warning-600; }
+  .badge-confirmed { @apply badge bg-success-500/20 text-success-600; }
+  .badge-cancelled { @apply badge bg-error-500/20 text-error-600; }
+  .badge-completed { @apply badge bg-primary-500/20 text-primary-700; }
+  .badge-rejected  { @apply badge bg-neutral-500/20 text-neutral-500; }
+}
